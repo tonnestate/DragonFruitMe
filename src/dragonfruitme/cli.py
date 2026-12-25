@@ -183,6 +183,7 @@ def _expand_source(args: argparse.Namespace, tool: DragonFruitMe) -> int:
         max_pages=args.max_pages,
         max_urls=args.max_urls,
         max_depth=args.max_depth,
+        link_hosts=args.link_host,
     )
     urls = result.get("detail_urls") or []
     if args.output:
@@ -401,6 +402,8 @@ def main(argv: list[str] | None = None) -> None:
                           help="maximum detail URLs to materialize (default: 100000)")
     p_expand.add_argument("--max-depth", type=int, default=3,
                           help="maximum child-listing depth below each seed (default: 3)")
+    p_expand.add_argument("--link-host", action="append", default=[],
+                          help="also collect every link to this host from the fetched pages (repeatable)")
 
     p_recipes = sub.add_parser("recipes", help="list stored recipes")
     p_recipes.add_argument("--scope")

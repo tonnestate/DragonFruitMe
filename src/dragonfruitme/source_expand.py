@@ -1,11 +1,47 @@
 from __future__ import annotations
 
+import re
 from collections import deque
-from typing import Any, Callable
+from html import unescape
+from typing import Any, Callable, Iterable
+from urllib.parse import urljoin, urlsplit
 
 from .errors import DragonFruitMeError
 from .graph import build_graph
 from .traversal import source_frontier
+
+
+_SITEMAP = re.compile(r"<(?:\w+:)?(sitemapindex|urlset)\b", re.I)
+_LOC = re.compile(r"<(?:\w+:)?loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*</", re.I)
+_HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", re.I)
+
+
+def _host(url: str) -> str:
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def _sitemap(text: str, base_url: str) -> tuple[str, list[str]] | None:
+    """(kind, same-host locations) when the document is a sitemap (sitemaps.org), else None."""
+    match = _SITEMAP.search(text[:2000])
+    if match is None:
+        return None
+    host = _host(base_url)
+    return match.group(1).lower(), [u for u in map(unescape, _LOC.findall(text)) if _host(u) == host]
+
+
+def _links_to(text: str, base_url: str, hosts: frozenset[str]) -> list[str]:
+    urls = []
+    for groups in _HREF.findall(text):
+        try:
+            url = urljoin(base_url, unescape("".join(groups)).strip()).split("#", 1)[0]
+        except ValueError:
+            continue
+        if _host(url) in hosts:
+            urls.append(url)
+    return urls
 
 
 def _format_page(template: str, page: int) -> str:
@@ -19,6 +55,7 @@ def expand_source(
     max_pages: int = 5000,
     max_urls: int = 100000,
     max_depth: int = 3,
+    link_hosts: Iterable[str] = (),
 ) -> dict[str, Any]:
     """Deterministically exhaust productive source structure.
 
@@ -27,9 +64,15 @@ def expand_source(
     Repeated detail_candidates are materialized as final detail URLs for
     later extraction and are not fetched here.
 
+    A sitemap is read as what it is: a sitemap index leads to its sitemaps, a
+    URL set yields detail URLs. ``link_hosts`` additionally materializes every
+    link from a fetched page to one of these hosts, for example the repositories
+    a directory points to.
+
     Limits are host-owned safety budgets. Reaching one never implies that the
     source is complete.
     """
+    wanted_hosts = frozenset(host.lower() for host in link_hosts)
     queue: deque[tuple[str, int]] = deque()
     queued: set[str] = set()
     limited_by: str | None = None
@@ -100,12 +143,33 @@ def expand_source(
             continue
 
         final_url = result.final_url or result.url or url
+        sitemap = _sitemap(result.html, final_url)
+        if sitemap is not None:
+            kind, locations = sitemap
+            accept = add_detail if kind == "urlset" else (lambda location, level=depth: enqueue(location, level))
+            count = sum(1 for location in locations if accept(location))
+            source_pages.append({
+                "url": final_url, "depth": depth, "sitemap": True,
+                "detail_urls": count if kind == "urlset" else 0,
+                "child_pages": 0 if kind == "urlset" else count,
+                "truncated": bool(getattr(result, "truncated", False)),
+            })
+            if limited_by == "max_urls":
+                break
+            continue
+
         graph = build_graph(result.html, final_url)
         frontier = source_frontier(graph)
         pagination = frontier["pagination"]
 
         page_details = 0
         page_children = 0
+        if wanted_hosts:
+            for link in _links_to(result.html, final_url, wanted_hosts):
+                before = len(detail_seen)
+                if not add_detail(link):
+                    break
+                page_details += len(detail_seen) - before
         for group in frontier["child_collections"]:
             urls = group["urls"]
             if group["kind"] == "detail_candidates":

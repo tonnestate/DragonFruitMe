@@ -44,6 +44,16 @@ BODY_WEIGHT = 1.0
 REGION_FACTOR = {"main": 1.0, "header": 0.6, "aside": 0.5, "nav": 0.3, "footer": 0.3}
 
 
+def _absolute(base: str, href: str) -> str:
+    """Absolute URL, or "" for a malformed one: a broken link must not lose the page."""
+    try:
+        url = urljoin(base, href)
+        urlsplit(url)
+        return url
+    except ValueError:
+        return ""
+
+
 @dataclass
 class Link:
     href: str
@@ -224,7 +234,7 @@ class _GraphBuilder(HTMLParser):
             self._linktag(a)
             return
         if tag == "base" and a.get("href"):
-            self._base = urljoin(self._base, a["href"])
+            self._base = _absolute(self._base, a["href"]) or self._base
             return
         if tag == "img":
             self.graph.images += 1
@@ -341,7 +351,9 @@ class _GraphBuilder(HTMLParser):
         href = a.get("href", "")
         if not href:
             return
-        absolute = urljoin(self._base, href)
+        absolute = _absolute(self._base, href)
+        if not absolute:
+            return
         if "canonical" in rel:
             self.graph.canonical = absolute
         if "alternate" in rel and a.get("type", "").lower() in {"application/rss+xml", "application/atom+xml", "application/feed+json"}:
@@ -367,7 +379,9 @@ class _GraphBuilder(HTMLParser):
         href = link["href"].strip()
         if not href or href.startswith(("javascript:", "mailto:", "tel:", "#")):
             return
-        absolute = urljoin(self._base, href)
+        absolute = _absolute(self._base, href)
+        if not absolute:
+            return
         host = (urlsplit(absolute).hostname or "").lower()
         rel = tuple(dict.fromkeys(part for part in link["rel"].split() if part))
         self.graph.links.append(

@@ -138,3 +138,22 @@ def test_expand_source_caps_absurd_terminal_page_before_queue_growth(site, make_
         "/studios?page=2",
         "/studios?page=3",
     }
+
+
+def test_expand_source_reads_sitemap_index_and_url_sets_of_the_same_host(site, make_tool):
+    ns = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"'
+    site.route("/sitemap.xml", f'<?xml version="1.0"?><sitemapindex {ns}><sitemap><loc>{site.base}/sm-1.xml</loc></sitemap></sitemapindex>')
+    site.route("/sm-1.xml", f'<urlset {ns}><url><loc>\n{site.base}/a/b?x=1&amp;y=2 </loc></url>'
+                            f'<url><loc><![CDATA[{site.base}/a/c]]></loc></url><url><loc>https://elsewhere.example/z</loc></url></urlset>')
+    with make_tool() as tool:
+        result = tool.expand_source(seed_urls=[f"{site.base}/sitemap.xml"])
+    assert result["detail_urls"] == [f"{site.base}/a/b?x=1&y=2", f"{site.base}/a/c"]
+    assert result["source_pages_fetched"] == 2 and result["frontier_exhausted"]
+
+
+def test_expand_source_collects_links_to_named_hosts_only(site, make_tool):
+    site.route("/list", '<p><a class="x" href="https://github.com/o/r#readme">r</a> <a href=\'https://GitHub.com/o/s\'>s</a>'
+                        '<a href="https://github.com.evil.example/o/t">t</a> <a href="http://[bad">u</a></p>')
+    with make_tool() as tool:
+        result = tool.expand_source(seed_urls=[f"{site.base}/list"], max_depth=0, link_hosts=["github.com"])
+    assert result["detail_urls"] == ["https://github.com/o/r", "https://GitHub.com/o/s"]

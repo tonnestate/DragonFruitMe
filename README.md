@@ -199,6 +199,7 @@ dragonfruitme extract --url https://example.org/expose/4711 --fields-json '[
 ]'
 
 dragonfruitme expand-source --urls-file sources.txt --output detail-urls.txt
+dragonfruitme expand-source --urls-file sources.txt --link-host github.com   # sitemap URLs work as sources too
 
 dragonfruitme recipes                       # what has been compiled
 dragonfruitme forget --scope example.org/expose/*

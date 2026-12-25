@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `expand-source` reads sitemaps: a sitemap index leads to its sitemaps, a URL set yields detail URLs (same host only);
+- `expand-source --link-host HOST` also collects every link from the fetched pages to that host, for example the repositories a directory points to;
+- a malformed link (`http://[bad`) no longer fails the whole page.
+
 ## 0.4.4 — 2026-10-06
 
 Large-run hardening: detect a bad strategy before spending hours on it, and bound source-frontier scheduling before malformed pagination can consume memory.

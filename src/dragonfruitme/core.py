@@ -102,7 +102,8 @@ class Engine:
 
     # -- host/CLI helpers (not agent operations) -----------------------------
     def expand_source(self, seed_urls: list[str], max_pages: int = 5000,
-                      max_urls: int = 100000, max_depth: int = 3) -> dict[str, Any]:
+                      max_urls: int = 100000, max_depth: int = 3,
+                      link_hosts: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
         """Host-side high-fanout source expansion; not an agent operation."""
         return expand_source_core(
             self.fetcher.http,
@@ -110,6 +111,7 @@ class Engine:
             max_pages=max_pages,
             max_urls=max_urls,
             max_depth=max_depth,
+            link_hosts=link_hosts,
         )
 
     def recipes(self, scope: str | None = None) -> dict[str, Any]:
